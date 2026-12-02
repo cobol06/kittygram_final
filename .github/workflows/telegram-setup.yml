@@ -33,6 +33,9 @@ jobs:
                       return json.load(r)
               except Exception:
                   raise SystemExit('Telegram request failed; check the bot token.') from None
+          identity = call('getMe')
+          if identity.get('ok'):
+              print('Bot username: @' + identity['result'].get('username', 'unknown'))
           data = call('getUpdates')
           if not data.get('ok'):
               raise SystemExit('Telegram did not return updates.')
@@ -41,6 +44,8 @@ jobs:
               msg = update.get('message', {})
               if msg.get('chat', {}).get('type') == 'private' and msg.get('text', '').split(' ')[0] == '/start':
                   ids.add(str(msg['chat']['id']))
+          print('Private Start chats found:', len(ids))
+          print('Updates returned:', len(data.get('result', [])))
           if len(ids) != 1:
               raise SystemExit('Expected exactly one private chat with /start. Send /start to your bot and retry.')
           value = ids.pop()

@@ -1,0 +1,54 @@
+volumes:
+  pg_data:
+  static:
+  media:
+
+services:
+  db:
+    image: postgres:13
+    env_file: .env
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  backend:
+    image: ${DOCKERHUB_USERNAME}/kittygram_backend:${IMAGE_TAG:-latest}
+    env_file: .env
+    environment:
+      STATIC_ROOT: /static/admin_static
+      MEDIA_ROOT: /media
+      FORCE_SCRIPT_NAME: /kittygram
+      STATIC_URL: /kittygram/django-static/
+      MEDIA_URL: /kittygram/media/
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >-
+      sh -c "python manage.py migrate --noinput &&
+      python manage.py collectstatic --noinput &&
+      gunicorn --bind 0.0.0.0:8000 kittygram_backend.wsgi:application"
+    volumes:
+      - static:/static
+      - media:/media
+    restart: unless-stopped
+  frontend:
+    image: ${DOCKERHUB_USERNAME}/kittygram_frontend:${IMAGE_TAG:-latest}
+    command: cp -r /app/build/. /static/
+    volumes:
+      - static:/static
+  gateway:
+    image: ${DOCKERHUB_USERNAME}/kittygram_gateway:${IMAGE_TAG:-latest}
+    ports:
+      - "127.0.0.1:9000:80"
+    depends_on:
+      backend:
+        condition: service_started
+      frontend:
+        condition: service_completed_successfully
+    volumes:
+      - static:/static:ro
+      - media:/media:ro
+    restart: unless-stopped
